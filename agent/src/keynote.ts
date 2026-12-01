@@ -123,6 +123,12 @@ export async function snapshot(pinned: string | null = null): Promise<KeynoteSna
   // 2026-09-14 實測：使用者結束 Keynote 後 3–13 秒內被叫回，停在「打開」視窗。
   // `application id … is running` 不送 AppleEvent、不會啟動 app（同日實測兩個分支），
   // 而且跟查詢在同一次 osascript 裡，不像 pgrep 在高頻輪詢時每次多開一個行程。
+  //
+  // ⚠️ 2026-12-01 改走常駐 worker（osa.ts）後，在 JXA runScript 裡 `is running` 會恆回 true
+  // （Keynote 沒開也是），接著 tell 會卡到逾時、甚至可能把 Keynote 叫起來。
+  // 所以先在 node 這邊用 pgrep 判斷：pgrep 是一般行程、不向 WindowServer 報到，不會漏 port。
+  // 腳本內那行保留當第二道防線（舊的一次一支模式下它是準的）。
+  if (!isRunning(activeApp)) return { open: false, playing: false, slide: 0, total: 0, name: '', docCount: 0 } as KeynoteSnapshot
   const raw = await osa(`
     if not (application id "${activeApp}" is running) then return "0${US}false${US}0${US}0${US}${US}0"
     tell application id "${activeApp}"
