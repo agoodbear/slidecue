@@ -21,11 +21,9 @@
  * CFBundleName 都是 "Keynote"，解析結果無法預期。一律用 bundle id。
  */
 
-import { execFile, execFileSync } from 'node:child_process'
-import { promisify } from 'node:util'
+import { execFileSync } from 'node:child_process'
 import { asString } from './applescript.ts'
-
-const run = promisify(execFile)
+import { runAppleScript } from './osa.ts'
 
 /**
  * 選定要操作的文件，結果放在 AppleScript 變數 d。
@@ -55,7 +53,7 @@ const KEYNOTE_OLD = 'com.apple.iWork.Keynote'
  * 目前正在對話的那一個。
  *
  * 記住它是為了省下每次輪詢都探測兩邊的成本——每次 AppleScript 來回
- * 都要起一個 osascript 程序，在 250ms 的輪詢節奏下不能浪費。
+ * 都是一趟 AppleEvent，在 250ms 的輪詢節奏下不能浪費。
  */
 let activeApp: string = KEYNOTE_NEW
 
@@ -109,12 +107,8 @@ export interface KeynoteSnapshot {
  * AppleScript 會一直卡著。沒有上限的話整個輪詢迴圈會凍住。
  */
 async function osa(script: string, timeoutMs = 8000): Promise<string> {
-  const { stdout } = await run('osascript', ['-e', script], {
-    maxBuffer: 32 * 1024 * 1024,
-    encoding: 'utf8',
-    timeout: timeoutMs,
-  })
-  return stdout.replace(/\n$/, '')
+  // 走常駐 worker，不再每次開新的 osascript（2026-12-01 WindowServer port 漏光被系統殺掉，見 osa.ts）
+  return runAppleScript(script, timeoutMs)
 }
 
 /**
